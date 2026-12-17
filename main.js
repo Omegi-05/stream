@@ -32,6 +32,10 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.enablePan = false;
 controls.enableDamping = true;
 controls.target.set(0, 0, 0);
+// limites de zoom / rotation
+controls.minDistance = 0.3;
+controls.maxDistance = 6;              // à ajuster
+controls.maxPolarAngle = Math.PI * 0.95;
 
 //  LUMIERE //
 const dirLight = new THREE.DirectionalLight(0xffffff, 1);
@@ -42,6 +46,21 @@ dirLight.castShadow = true;
 scene.add(dirLight);
 
 
+// LA VIDEO (pour l'écran de la TV) //
+const video = document.createElement("video");
+video.src = "public/video.mp4";        // ta vidéo
+video.loop = true;
+video.playsInline = true;
+video.crossOrigin = "anonymous";
+video.preload = "auto";
+
+const videoTexture = new THREE.VideoTexture(video);
+videoTexture.colorSpace = THREE.SRGBColorSpace;
+videoTexture.flipY = false;            // obligatoire pour les UV d'un GLB
+// si la vidéo est à l'envers / tournée : videoTexture.flipY, videoTexture.rotation
+// (avec videoTexture.center.set(0.5, 0.5)) ou videoTexture.repeat.x = -1
+
+const videoMaterial = new THREE.MeshBasicMaterial({ map: videoTexture, toneMapped: false });
 
 
 // LE LOADER //
@@ -56,11 +75,37 @@ function loadGLB(path) {
 // MES ÉLÉMENTS FIXES //
 
 //  garage // 
+let garageBox = null; // limites de la caméra = boîte englobante du garage
+
 loadGLB("public/garage.glb").then((model) => {
     model.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; }});
     scene.add(model);
+    garageBox = new THREE.Box3().setFromObject(model).expandByScalar(-0.2); // marge de 0.2, à ajuster
     console.log("garage.glb");
 }).catch(e => console.error("❌ ou est mon garage.glb", e)); // au cas ou si iol y une erreur comme ça jvois mieux // 
+
+
+//  la tv en bois // 
+const SCREEN_NAME = "ecran"; // <-- nom du mesh de l'écran dans ton GLB (regarde la console)
+let tvModel = null;
+let tvScreen = null;
+let tvScreenOriginalMaterial = null;
+
+loadGLB("public/tv_bois.glb").then((model) => {
+    model.traverse(c => {
+        if (c.isMesh) {
+            c.castShadow = true;
+            c.receiveShadow = true;
+            console.log("mesh de la TV :", c.name); // pour trouver le nom de l'écran
+        }
+    });
+    scene.add(model);
+    tvModel = model;
+    tvScreen = model.getObjectByName(SCREEN_NAME);
+    if (tvScreen) tvScreenOriginalMaterial = tvScreen.material;
+    else console.warn("⚠️ écran introuvable, change SCREEN_NAME");
+    console.log("tv_bois.glb");
+}).catch(e => console.error("❌ ou est mon tv_bois.glb", e)); // au cas ou si iol y une erreur comme ça jvois mieux // 
 
 // les portes / raycastteerrrr // 
 const raycaster = new THREE.Raycaster();
@@ -188,10 +233,101 @@ createDoor({ path: "public/porte_haut.glb", hingeSide: "left", front: -1, offset
 createDoor({ path: "public/porte_bas.glb",  hingeSide: "left", front: -1, offsetZ: 0.02 });
 
 
+// CLIC SUR LA TV : ZOOM + VIDEO //
+const clock = new THREE.Clock();
+let zoomed = false;
+const flight = {
+    active: false, t: 0, duration: 1.2,
+    fromPos: new THREE.Vector3(), toPos: new THREE.Vector3(),
+    fromTarget: new THREE.Vector3(), toTarget: new THREE.Vector3(),
+};
+const savedView = { pos: new THREE.Vector3(), target: new THREE.Vector3() };
+
+function flyTo(pos, target, duration = 1.2) {
+    flight.fromPos.copy(camera.position);
+    flight.fromTarget.copy(controls.target);
+    flight.toPos.copy(pos);
+    flight.toTarget.copy(target);
+    flight.duration = duration;
+    flight.t = 0;
+    flight.active = true;
+    controls.enabled = false;
+}
+
+function zoomOnTv() {
+    if (!tvModel || zoomed) return;
+    zoomed = true;
+
+    savedView.pos.copy(camera.position);
+    savedView.target.copy(controls.target);
+
+    const box = new THREE.Box3().setFromObject(tvScreen || tvModel);
+    const center = box.getCenter(new THREE.Vector3());
+
+    // la caméra se place devant l'écran, dans la direction d'où on regarde actuellement
+    const dir = camera.position.clone().sub(center);
+    dir.y = 0;
+    dir.normalize();
+    const dist = 0.8; // distance de zoom, à ajuster
+    const dest = center.clone().addScaledVector(dir, dist);
+
+    flyTo(dest, center);
+
+    if (tvScreen) tvScreen.material = videoMaterial;
+    video.play(); // autorisé car déclenché par un clic
+}
+
+function leaveTv() {
+    if (!zoomed) return;
+    zoomed = false;
+    flyTo(savedView.pos, savedView.target);
+    video.pause();
+    if (tvScreen) tvScreen.material = tvScreenOriginalMaterial;
+}
+
+// clic (en ignorant les drags de l'OrbitControls)
+let downPos = null;
+canvas.addEventListener("pointerdown", (e) => { downPos = { x: e.clientX, y: e.clientY }; });
+canvas.addEventListener("pointerup", (e) => {
+    if (!downPos || Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 5) return;
+    const rect = canvas.getBoundingClientRect();
+    mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(mouse, camera);
+
+    const onTv = tvModel && raycaster.intersectObject(tvModel, true).length > 0;
+    if (onTv && !zoomed) zoomOnTv();
+    else if (!onTv && zoomed) leaveTv(); // clic ailleurs = on dézoome
+});
+window.addEventListener("keydown", (e) => { if (e.key === "Escape") leaveTv(); });
+
 
 // EN BOUCLE DE RENDU //
 function animate() {
+    const dt = clock.getDelta();
+
+    // animation de zoom / dézoom
+    if (flight.active) {
+        flight.t = Math.min(flight.t + dt / flight.duration, 1);
+        const k = flight.t < 0.5
+            ? 2 * flight.t * flight.t
+            : 1 - Math.pow(-2 * flight.t + 2, 2) / 2; // easeInOut
+        camera.position.lerpVectors(flight.fromPos, flight.toPos, k);
+        controls.target.lerpVectors(flight.fromTarget, flight.toTarget, k);
+        if (flight.t >= 1) {
+            flight.active = false;
+            if (!zoomed) controls.enabled = true; // on rend la main seulement quand on a dézoomé
+        }
+    }
+
     controls.update();
+
+    // la caméra reste dans le garage
+    if (garageBox && !zoomed && !flight.active) {
+        camera.position.clamp(garageBox.min, garageBox.max);
+        controls.target.clamp(garageBox.min, garageBox.max);
+    }
+
     renderer.render(scene, camera);
 }
 
