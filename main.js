@@ -32,9 +32,8 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.enablePan = false;
 controls.enableDamping = true;
 controls.target.set(0, 0, 0);
-// limites de zoom / rotation
 controls.minDistance = 0.3;
-controls.maxDistance = 6;              // à ajuster
+controls.maxDistance = 6;             
 controls.maxPolarAngle = Math.PI * 0.95;
 
 //  LUMIERE //
@@ -69,30 +68,32 @@ loadGLB("public/garage.glb").then((model) => {
 
 
 //  la tv en bois // 
-const SCREEN_NAME = "ecran"; 
 let tvModel = null;
 let tvScreen = null;
-let tvScreenOriginalMaterial = null;
+const screenMaterials = new Map();
 
 loadGLB("public/tv_bois.glb").then((model) => {
     model.traverse(c => {
         if (c.isMesh) {
             c.castShadow = true;
             c.receiveShadow = true;
-            console.log("mesh de la TV :", c.name); 
         }
     });
     scene.add(model);
     tvModel = model;
-    tvScreen = model.getObjectByName(SCREEN_NAME);
-    if (tvScreen) tvScreenOriginalMaterial = tvScreen.material;
-    else console.warn("⚠️ écran introuvable, change SCREEN_NAME");
     console.log("tv_bois.glb");
 }).catch(e => console.error("❌ ou est mon tv_bois.glb", e)); // au cas ou si iol y une erreur comme ça jvois mieux // 
 
 loadGLB("public/ecran.glb").then((model) => {
-    model.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; }});
+    model.traverse(c => {
+        if (c.isMesh) {
+            c.castShadow = true;
+            c.receiveShadow = true;
+            screenMaterials.set(c, c.material);
+        }
+    });
     scene.add(model);
+    tvScreen = model;
     console.log("ecran.glb");
 }).catch(e => console.error("❌ ou est mon ecran.glb", e)); // au cas ou si iol y une erreur comme ça jvois mieux // 
 
@@ -109,8 +110,6 @@ const videoTexture = new THREE.VideoTexture(video);
 videoTexture.colorSpace = THREE.SRGBColorSpace;
 videoTexture.flipY = false;           
 const videoMaterial = new THREE.MeshBasicMaterial({ map: videoTexture, toneMapped: false });
-
-
 
 // les portes et raycastteerrrr // 
 const raycaster = new THREE.Raycaster();
@@ -237,7 +236,6 @@ requestAnimationFrame(updateDoors);
 createDoor({ path: "public/porte_haut.glb", hingeSide: "left", front: -1, offsetZ: 0.02 });
 createDoor({ path: "public/porte_bas.glb",  hingeSide: "left", front: -1, offsetZ: 0.02 });
 
-
 // MA CAMERAAAA CLIC SUR LA TV ZOOM + VIDEO //
 const clock = new THREE.Clock();
 let zoomed = false;
@@ -259,7 +257,6 @@ function flyTo(pos, target, duration = 1.2) {
     controls.enabled = false;
 }
 
-
 function zoomOnTv() {
     if (!tvModel || zoomed) return;
     zoomed = true;
@@ -278,7 +275,7 @@ function zoomOnTv() {
 
     flyTo(dest, center);
 
-    if (tvScreen) tvScreen.material = videoMaterial;
+    if (tvScreen) tvScreen.traverse(c => { if (c.isMesh) c.material = videoMaterial; });
     video.play(); 
 }
 
@@ -287,7 +284,7 @@ function leaveTv() {
     zoomed = false;
     flyTo(savedView.pos, savedView.target);
     video.pause();
-    if (tvScreen) tvScreen.material = tvScreenOriginalMaterial;
+    screenMaterials.forEach((mat, mesh) => { mesh.material = mat; });
 }
 
 let downPos = null;
@@ -299,7 +296,7 @@ canvas.addEventListener("pointerup", (e) => {
     mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(mouse, camera);
 
-    const onTv = tvModel && raycaster.intersectObject(tvModel, true).length > 0;
+    const onTv = raycaster.intersectObjects([tvModel, tvScreen].filter(Boolean), true).length > 0;
     if (onTv && !zoomed) zoomOnTv();
     else if (!onTv && zoomed) leaveTv(); // clic ailleurs pour dezoomer //
 });
