@@ -46,23 +46,6 @@ dirLight.castShadow = true;
 scene.add(dirLight);
 
 
-// LA VIDEO (pour l'écran de la TV) //
-const video = document.createElement("video");
-video.src = "public/video.mp4";        // ta vidéo
-video.loop = true;
-video.playsInline = true;
-video.crossOrigin = "anonymous";
-video.preload = "auto";
-
-const videoTexture = new THREE.VideoTexture(video);
-videoTexture.colorSpace = THREE.SRGBColorSpace;
-videoTexture.flipY = false;            // obligatoire pour les UV d'un GLB
-// si la vidéo est à l'envers / tournée : videoTexture.flipY, videoTexture.rotation
-// (avec videoTexture.center.set(0.5, 0.5)) ou videoTexture.repeat.x = -1
-
-const videoMaterial = new THREE.MeshBasicMaterial({ map: videoTexture, toneMapped: false });
-
-
 // LE LOADER //
 const gltfLoader = new GLTFLoader();
 
@@ -75,18 +58,18 @@ function loadGLB(path) {
 // MES ÉLÉMENTS FIXES //
 
 //  garage // 
-let garageBox = null; // limites de la caméra = boîte englobante du garage
+let garageBox = null; 
 
 loadGLB("public/garage.glb").then((model) => {
     model.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; }});
     scene.add(model);
-    garageBox = new THREE.Box3().setFromObject(model).expandByScalar(-0.2); // marge de 0.2, à ajuster
+    garageBox = new THREE.Box3().setFromObject(model).expandByScalar(-0.2); 
     console.log("garage.glb");
 }).catch(e => console.error("❌ ou est mon garage.glb", e)); // au cas ou si iol y une erreur comme ça jvois mieux // 
 
 
 //  la tv en bois // 
-const SCREEN_NAME = "ecran"; // <-- nom du mesh de l'écran dans ton GLB (regarde la console)
+const SCREEN_NAME = "ecran"; 
 let tvModel = null;
 let tvScreen = null;
 let tvScreenOriginalMaterial = null;
@@ -96,7 +79,7 @@ loadGLB("public/tv_bois.glb").then((model) => {
         if (c.isMesh) {
             c.castShadow = true;
             c.receiveShadow = true;
-            console.log("mesh de la TV :", c.name); // pour trouver le nom de l'écran
+            console.log("mesh de la TV :", c.name); 
         }
     });
     scene.add(model);
@@ -107,7 +90,23 @@ loadGLB("public/tv_bois.glb").then((model) => {
     console.log("tv_bois.glb");
 }).catch(e => console.error("❌ ou est mon tv_bois.glb", e)); // au cas ou si iol y une erreur comme ça jvois mieux // 
 
-// les portes / raycastteerrrr // 
+
+// LA VIDEO //
+const video = document.createElement("video");
+video.src = "public/video.mp4"; // faut je mettent une video // 
+video.loop = true;
+video.playsInline = true;
+video.crossOrigin = "anonymous";
+video.preload = "auto";
+
+const videoTexture = new THREE.VideoTexture(video);
+videoTexture.colorSpace = THREE.SRGBColorSpace;
+videoTexture.flipY = false;           
+const videoMaterial = new THREE.MeshBasicMaterial({ map: videoTexture, toneMapped: false });
+
+
+
+// les portes et raycastteerrrr // 
 const raycaster = new THREE.Raycaster();
 const mouse = new THREE.Vector2();
 const canvas = renderer.domElement;
@@ -201,7 +200,7 @@ canvas.addEventListener("pointerleave", () => {
     canvas.style.cursor = "";
 });
 
-// Animation ouverture , fermeture//
+// Animation ouverture et fermeture//
 let last = performance.now();
 function updateDoors(now) {
     const dt = Math.min((now - last) / 1000, 0.033);
@@ -233,7 +232,7 @@ createDoor({ path: "public/porte_haut.glb", hingeSide: "left", front: -1, offset
 createDoor({ path: "public/porte_bas.glb",  hingeSide: "left", front: -1, offsetZ: 0.02 });
 
 
-// CLIC SUR LA TV : ZOOM + VIDEO //
+// MA CAMERAAAA CLIC SUR LA TV ZOOM + VIDEO //
 const clock = new THREE.Clock();
 let zoomed = false;
 const flight = {
@@ -254,6 +253,7 @@ function flyTo(pos, target, duration = 1.2) {
     controls.enabled = false;
 }
 
+
 function zoomOnTv() {
     if (!tvModel || zoomed) return;
     zoomed = true;
@@ -264,17 +264,16 @@ function zoomOnTv() {
     const box = new THREE.Box3().setFromObject(tvScreen || tvModel);
     const center = box.getCenter(new THREE.Vector3());
 
-    // la caméra se place devant l'écran, dans la direction d'où on regarde actuellement
     const dir = camera.position.clone().sub(center);
     dir.y = 0;
     dir.normalize();
-    const dist = 0.8; // distance de zoom, à ajuster
+    const dist = 0.4 ; // distance de la caméra par rapport à l'objet //
     const dest = center.clone().addScaledVector(dir, dist);
 
     flyTo(dest, center);
 
     if (tvScreen) tvScreen.material = videoMaterial;
-    video.play(); // autorisé car déclenché par un clic
+    video.play(); 
 }
 
 function leaveTv() {
@@ -285,7 +284,6 @@ function leaveTv() {
     if (tvScreen) tvScreen.material = tvScreenOriginalMaterial;
 }
 
-// clic (en ignorant les drags de l'OrbitControls)
 let downPos = null;
 canvas.addEventListener("pointerdown", (e) => { downPos = { x: e.clientX, y: e.clientY }; });
 canvas.addEventListener("pointerup", (e) => {
@@ -297,7 +295,7 @@ canvas.addEventListener("pointerup", (e) => {
 
     const onTv = tvModel && raycaster.intersectObject(tvModel, true).length > 0;
     if (onTv && !zoomed) zoomOnTv();
-    else if (!onTv && zoomed) leaveTv(); // clic ailleurs = on dézoome
+    else if (!onTv && zoomed) leaveTv(); // clic ailleurs pour dezoomer //
 });
 window.addEventListener("keydown", (e) => { if (e.key === "Escape") leaveTv(); });
 
@@ -306,23 +304,23 @@ window.addEventListener("keydown", (e) => { if (e.key === "Escape") leaveTv(); }
 function animate() {
     const dt = clock.getDelta();
 
-    // animation de zoom / dézoom
+    // animation de zoom à dézoom // 
     if (flight.active) {
         flight.t = Math.min(flight.t + dt / flight.duration, 1);
         const k = flight.t < 0.5
             ? 2 * flight.t * flight.t
-            : 1 - Math.pow(-2 * flight.t + 2, 2) / 2; // easeInOut
+            : 1 - Math.pow(-2 * flight.t + 2, 2) / 2; // pour un easing smooth //
         camera.position.lerpVectors(flight.fromPos, flight.toPos, k);
         controls.target.lerpVectors(flight.fromTarget, flight.toTarget, k);
         if (flight.t >= 1) {
             flight.active = false;
-            if (!zoomed) controls.enabled = true; // on rend la main seulement quand on a dézoomé
+            if (!zoomed) controls.enabled = true;
         }
     }
 
     controls.update();
 
-    // la caméra reste dans le garage
+    // la caméra qui re'ste dans le garage //
     if (garageBox && !zoomed && !flight.active) {
         camera.position.clamp(garageBox.min, garageBox.max);
         controls.target.clamp(garageBox.min, garageBox.max);
