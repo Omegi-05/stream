@@ -93,7 +93,7 @@ loadGLB("public/tv_bois.glb").then((model) => {
 
 // LA VIDEO //
 const video = document.createElement("video");
-video.src = "public/video.mp4"; // faut je mettent une video // 
+video.src = "public/source/video.mp4"; // faut je mettent une video // 
 video.loop = true;
 video.playsInline = true;
 video.crossOrigin = "anonymous";
