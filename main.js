@@ -90,6 +90,12 @@ loadGLB("public/tv_bois.glb").then((model) => {
     console.log("tv_bois.glb");
 }).catch(e => console.error("❌ ou est mon tv_bois.glb", e)); // au cas ou si iol y une erreur comme ça jvois mieux // 
 
+loadGLB("public/ecran.glb").then((model) => {
+    model.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; }});
+    scene.add(model);
+    console.log("ecran.glb");
+}).catch(e => console.error("❌ ou est mon ecran.glb", e)); // au cas ou si iol y une erreur comme ça jvois mieux // 
+
 
 // LA VIDEO //
 const video = document.createElement("video");
